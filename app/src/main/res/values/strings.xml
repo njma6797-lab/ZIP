@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">NEGM Builder</string>
+    <string name="brand_title">NEGM APK BUILDER</string>
+    <string name="brand_subtitle">منصة تحويل مشاريع ZIP إلى ملفات APK حقيقية</string>
+    <string name="tab_upload">الرفع</string>
+    <string name="tab_monitor">البناء</string>
+    <string name="tab_history">السجل</string>
+    <string name="tab_settings">الإعدادات</string>
+    <string name="upload_zip_cta">اختيار ملف مشروع ZIP</string>
+    <string name="start_build_cta">بدء البناء الحقيقي</string>
+    <string name="download_apk_cta">تحميل APK</string>
+    <string name="install_apk_cta">تثبيت APK</string>
+    <string name="share_link_cta">مشاركة الرابط</string>
+</resources>

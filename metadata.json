@@ -1,0 +1,6 @@
+{
+  "name": "NEGM APK Builder",
+  "description": "منصة احترافية لتحويل مشاريع ZIP إلى ملفات APK حقيقية لأنظمة Expo و React Native و Android Native",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
