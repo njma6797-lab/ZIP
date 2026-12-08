@@ -54,6 +54,8 @@ data class BuilderUiState(
   val history: List<BuildHistoryEntity> = emptyList(),
   val successCount: Int = 0,
   val failureCount: Int = 0,
+  val autoBuildOnZip: Boolean = true,
+  val autoInstallOnSuccess: Boolean = true,
   val snackbarMessage: String? = null,
 )
 
@@ -123,6 +125,33 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
     _uiState.update { it.copy(snackbarMessage = null) }
   }
 
+  fun setAutoBuildOnZip(enabled: Boolean) {
+    _uiState.update { it.copy(autoBuildOnZip = enabled) }
+  }
+
+  fun setAutoInstallOnSuccess(enabled: Boolean) {
+    _uiState.update { it.copy(autoInstallOnSuccess = enabled) }
+  }
+
+  fun saveExpoTokenInline(token: String) {
+    viewModelScope.launch {
+      repository.saveCredentials(expoToken = token, apiKey = null)
+      _uiState.update {
+        it.copy(
+          snackbarMessage =
+            if (token.isBlank()) "تم مسح Expo Token." else "تم حفظ Expo Token بنجاح."
+        )
+      }
+    }
+  }
+
+  fun saveServerUrlInline(url: String) {
+    viewModelScope.launch {
+      repository.saveServerUrl(url)
+      refreshServerHealth(url)
+    }
+  }
+
   fun refreshServerHealth(overrideUrl: String? = null) {
     viewModelScope.launch {
       _uiState.update {
@@ -155,6 +184,9 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
                   customVersionCode = inspection.versionCode,
                 ),
             )
+          }
+          if (_uiState.value.autoBuildOnZip && inspection.isReadyToBuild) {
+            startRealBuild()
           }
         }
         .onFailure { ex ->
@@ -202,8 +234,71 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
     val packageId = cfg.customPackageId.ifBlank { inspection.packageId }
     val versionName = cfg.customVersionName.ifBlank { inspection.versionName }
 
+    if (inspection.projectType == ProjectType.PREBUILT_APK_ZIP && inspection.embeddedApkEntry != null) {
+      viewModelScope.launch {
+        pollingJob?.cancel()
+        val res =
+          repository.extractAndVerifyEmbeddedApk(
+            copiedFile = copied,
+            apkEntryName = inspection.embeddedApkEntry,
+            appName = appName,
+            packageId = packageId,
+            versionName = versionName,
+          )
+        res
+          .onSuccess { (buildId, outFile, sha) ->
+            _uiState.update {
+              it.copy(
+                activeTab = BuilderTab.MONITOR,
+                activeBuild =
+                  ActiveBuildState(
+                    buildId = buildId,
+                    appName = appName,
+                    packageId = packageId,
+                    versionName = versionName,
+                    projectType = ProjectType.PREBUILT_APK_ZIP,
+                    stage = BuildStage.SUCCEEDED,
+                    progress = 1.0f,
+                    apkDownloadUrl = outFile.absolutePath,
+                    apkFileName = outFile.name,
+                    apkSizeBytes = outFile.length(),
+                    apkSha256 = sha,
+                    localApkPath = outFile.absolutePath,
+                    logs =
+                      listOf(
+                        "تم استخراج ${outFile.name} من أرشيف ZIP",
+                        "تم التحقق من AndroidManifest.xml وبصمة SHA-256",
+                      ),
+                  ),
+              )
+            }
+            if (_uiState.value.autoInstallOnSuccess) {
+              installLocalApk(outFile.absolutePath)
+            }
+          }
+          .onFailure { ex ->
+            _uiState.update {
+              it.copy(
+                activeTab = BuilderTab.MONITOR,
+                activeBuild =
+                  ActiveBuildState(
+                    appName = appName,
+                    stage = BuildStage.FAILED,
+                    errorMessage = ex.localizedMessage ?: "فشل التحقق من APK داخل الأرشيف.",
+                  ),
+              )
+            }
+          }
+      }
+      return
+    }
+
     viewModelScope.launch {
       pollingJob?.cancel()
+      if (!_uiState.value.serverHealth.isOnline) {
+        val probed = repository.checkServerHealth()
+        _uiState.update { it.copy(serverHealth = probed) }
+      }
       _uiState.update {
         it.copy(
           activeTab = BuilderTab.MONITOR,
@@ -330,7 +425,12 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
                     )
                 )
               }
-              if (finished) return@launch
+              if (finished) {
+                if (status.status == "SUCCEEDED" && _uiState.value.autoInstallOnSuccess) {
+                  downloadActiveApk(launchInstallerAfter = true)
+                }
+                return@launch
+              }
             }
             .onFailure { ex ->
               _uiState.update { state ->
@@ -350,7 +450,7 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
       }
   }
 
-  fun downloadActiveApk() {
+  fun downloadActiveApk(launchInstallerAfter: Boolean = false) {
     val build = _uiState.value.activeBuild
     val buildId = build.buildId ?: return
     val fileName = build.apkFileName ?: "${build.appName}.apk"
@@ -384,6 +484,9 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
                 ),
               snackbarMessage = "تم تحميل الملف والتحقق من بصمته بنجاح: ${file.name}",
             )
+          }
+          if (launchInstallerAfter) {
+            installLocalApk(file.absolutePath)
           }
         }
         .onFailure { ex ->

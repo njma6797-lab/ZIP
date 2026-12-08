@@ -1,24 +1,17 @@
-# NEGM APK Builder — Real Build Engine Backend
+# NEGM APK Builder — Free Zero-API-Key Build Engine
 
-Node.js build server for converting uploaded `.zip` projects (**Expo**, **React Native**, **Android Native**) into verified `.apk` / `.aab` artifacts.
+Real isolated Node.js build engine that converts `.zip` projects (**Expo**, **React Native**, **Android Native**) into verified `.apk` / `.aab` files **without requiring any paid API key or `EXPO_TOKEN`**.
 
-## Prerequisites
-- Node.js 20+
-- PostgreSQL 15+ (optional; falls back to in-memory queue map if `DATABASE_URL` is omitted)
-- Android SDK + Gradle (for Android Native & bare React Native builds)
-- `EXPO_TOKEN` (for Expo EAS Android builds)
+## How Zero-API-Key Mode Works
+- **Expo projects** (when no `EXPO_TOKEN` is set): runs `npm install`, `tsc --noEmit` (if configured), `npx expo prebuild --platform android --no-install`, and compiles a real signed/debug APK directly with **Android SDK + Gradle**.
+- **React Native & Android Native**: runs Gradle directly in an isolated temporary workspace.
+- **Optional EAS Cloud Mode**: if you later choose to provide an `EXPO_TOKEN`, it can also delegate Expo builds to EAS.
 
-## Quick Start
+## 1) Free 1-Click Cloud Deploy (Render / Koyeb / Railway)
+Push this repository to GitHub and deploy using `render.yaml` (free tier Docker blueprint, zero API keys needed), then paste your deployed `https://<your-service>.onrender.com` URL into the app once (or set `NEGM_BUILD_SERVER_URL` in `.env` before building the APK).
+
+## 2) Run Locally with Docker
 ```bash
-cd backend
-cp .env.example .env
-npm install
-psql "$DATABASE_URL" -f schema.sql
-npm start
+docker compose up --build
 ```
-
-## Security Controls
-- Strict ZIP Slip, symlink, zip-bomb, and dangerous binary rejection (`src/security/zipValidator.js`).
-- Per-build isolated workspace under `WORKSPACE_ROOT/<buildId>` with automatic cleanup.
-- Secrets (`EXPO_TOKEN`, `BUILDER_API_KEY`, `X-Keystore-Password`) are accepted via headers/env and never returned in responses.
-- Every output artifact is verified for `PK\x03\x04` signature, `AndroidManifest.xml`, and SHA-256 digest before marking a build `SUCCEEDED`.
+The engine starts on `http://localhost:4000` (`http://10.0.2.2:4000` from Android Emulator, or `adb reverse tcp:4000 tcp:4000` on a physical phone).

@@ -1,0 +1,101 @@
+name: Free Cloud ZIP-to-APK Builder
+
+on:
+  workflow_dispatch:
+    inputs:
+      zip_url:
+        description: "Direct URL to project ZIP archive"
+        required: true
+        type: string
+      app_name:
+        description: "App Name"
+        required: false
+        default: "NEGMApp"
+        type: string
+      package_id:
+        description: "Android Package ID"
+        required: false
+        default: "com.negm.app"
+        type: string
+      build_profile:
+        description: "debug or release"
+        required: false
+        default: "debug"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-zip:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Install Android SDK platforms and build-tools
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+
+      - name: Download and extract project ZIP safely
+        shell: bash
+        run: |
+          mkdir -p workspace
+          curl -fsSL "${{ inputs.zip_url }}" -o project.zip
+          python3 - <<'PY'
+          import os, zipfile
+          root = os.path.abspath("workspace")
+          with zipfile.ZipFile("project.zip") as zf:
+              for m in zf.infolist():
+                  target = os.path.abspath(os.path.join(root, m.filename))
+                  if not (target == root or target.startswith(root + os.sep)):
+                      raise RuntimeError(f"Unsafe ZIP path blocked: {m.filename}")
+              zf.extractall(root)
+          PY
+
+      - name: Build real APK (Expo Prebuild or Android Gradle)
+        shell: bash
+        run: |
+          PROJ_DIR="workspace"
+          if [ ! -f "$PROJ_DIR/package.json" ] && [ ! -f "$PROJ_DIR/settings.gradle" ] && [ ! -f "$PROJ_DIR/settings.gradle.kts" ]; then
+            FIRST_SUB="$(find "$PROJ_DIR" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+            if [ -n "$FIRST_SUB" ]; then PROJ_DIR="$FIRST_SUB"; fi
+          fi
+          cd "$PROJ_DIR"
+          if [ -f "package.json" ]; then
+            npm install --ignore-scripts
+            if grep -q '"expo"' package.json; then
+              npx expo prebuild --platform android --no-install
+            fi
+          fi
+          GRADLE_DIR="."
+          if [ -d "android" ]; then GRADLE_DIR="android"; fi
+          cd "$GRADLE_DIR"
+          TASK=":app:assembleDebug"
+          if [ "${{ inputs.build_profile }}" = "release" ]; then TASK=":app:assembleRelease"; fi
+          gradle "$TASK" --no-daemon
+
+      - name: Upload built APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: built-apk
+          path: "**/build/outputs/apk/**/*.apk"
+          if-no-files-found: error

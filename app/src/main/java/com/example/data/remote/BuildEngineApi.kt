@@ -30,6 +30,7 @@ data class HealthResponse(
   val ok: Boolean = false,
   val service: String? = null,
   val version: String? = null,
+  val engineMode: String? = null,
   val easAvailable: Boolean = false,
   val gradleAvailable: Boolean = false,
   val activeJobs: Int = 0,

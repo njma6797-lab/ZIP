@@ -4,6 +4,7 @@ enum class ProjectType(val labelAr: String, val badge: String) {
   EXPO("مشروع Expo", "EXPO"),
   REACT_NATIVE("مشروع React Native", "RN"),
   ANDROID_NATIVE("مشروع Android Native", "GRADLE"),
+  PREBUILT_APK_ZIP("أرشيف APK جاهز للتثبيت", "APK"),
   UNKNOWN("نوع مشروع غير معروف", "UNKNOWN"),
 }
 
@@ -81,6 +82,7 @@ data class ZipInspectionResult(
   val preBuildErrors: List<String>,
   val hasEasJson: Boolean,
   val hasTsConfig: Boolean,
+  val embeddedApkEntry: String? = null,
 ) {
   val isReadyToBuild: Boolean
     get() = isSafe && projectType != ProjectType.UNKNOWN && preBuildErrors.isEmpty()
@@ -101,6 +103,7 @@ data class ServerHealthState(
   val isOnline: Boolean = false,
   val checking: Boolean = false,
   val serverVersion: String? = null,
+  val engineMode: String? = null,
   val easAvailable: Boolean = false,
   val gradleAvailable: Boolean = false,
   val activeJobs: Int = 0,

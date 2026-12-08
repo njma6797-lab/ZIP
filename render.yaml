@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: negm-apk-builder-engine
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "4000"
+      - key: MAX_UPLOAD_MB
+        value: "250"
+      - key: MAX_CONCURRENT_BUILDS
+        value: "1"
+      - key: TEMP_TTL_MS
+        value: "1800000"

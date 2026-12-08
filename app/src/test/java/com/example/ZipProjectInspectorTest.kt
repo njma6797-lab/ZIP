@@ -99,4 +99,22 @@ class ZipProjectInspectorTest {
     assertFalse(result.isReadyToBuild)
     assertTrue(result.securityIssues.any { it.contains("ZIP Slip") })
   }
+
+  @Test
+  fun detectsPrebuiltApkInsideZip() {
+    val bytes =
+      createZipBytes(
+        mapOf(
+          "dist/my-release-app.apk" to "PK\u0003\u0004dummy",
+        )
+      )
+
+    val result =
+      ZipProjectInspector.inspect(ByteArrayInputStream(bytes), "release.zip", bytes.size.toLong())
+
+    assertTrue(result.isSafe)
+    assertTrue(result.isReadyToBuild)
+    assertEquals(ProjectType.PREBUILT_APK_ZIP, result.projectType)
+    assertEquals("dist/my-release-app.apk", result.embeddedApkEntry)
+  }
 }

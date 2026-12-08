@@ -149,6 +149,10 @@ fun NegmBuilderApp(viewModel: BuilderViewModel = viewModel()) {
                     uiState = uiState,
                     onZipPicked = viewModel::onZipSelected,
                     onRefreshHealth = { viewModel.refreshServerHealth() },
+                    onSaveExpoToken = viewModel::saveExpoTokenInline,
+                    onSaveServerUrl = viewModel::saveServerUrlInline,
+                    onToggleAutoBuild = viewModel::setAutoBuildOnZip,
+                    onToggleAutoInstall = viewModel::setAutoInstallOnSuccess,
                     onStartBuild = viewModel::startRealBuild,
                     onOpenSettings = { viewModel.selectTab(BuilderTab.SETTINGS) },
                   )
@@ -156,7 +160,7 @@ fun NegmBuilderApp(viewModel: BuilderViewModel = viewModel()) {
                 BuilderTab.MONITOR ->
                   BuildMonitorScreen(
                     uiState = uiState,
-                    onDownloadApk = viewModel::downloadActiveApk,
+                    onDownloadApk = { viewModel.downloadActiveApk(launchInstallerAfter = false) },
                     onInstallApk = viewModel::installLocalApk,
                     onShareLink = viewModel::shareBuildLink,
                     onNavigateToUpload = { viewModel.selectTab(BuilderTab.UPLOAD) },

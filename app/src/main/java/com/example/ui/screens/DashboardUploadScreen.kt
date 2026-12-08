@@ -32,9 +32,13 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.FolderZip
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -43,9 +47,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +66,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.model.ZipInspectionResult
@@ -78,6 +90,10 @@ fun DashboardUploadScreen(
   uiState: BuilderUiState,
   onZipPicked: (Uri) -> Unit,
   onRefreshHealth: () -> Unit,
+  onSaveExpoToken: (String) -> Unit,
+  onSaveServerUrl: (String) -> Unit,
+  onToggleAutoBuild: (Boolean) -> Unit,
+  onToggleAutoInstall: (Boolean) -> Unit,
   onStartBuild: () -> Unit,
   onOpenSettings: () -> Unit,
   modifier: Modifier = Modifier,
@@ -124,7 +140,7 @@ fun DashboardUploadScreen(
             shape = RoundedCornerShape(999.dp),
           ) {
             Text(
-              text = "REAL BUILD ENGINE • EAS & GRADLE",
+              text = "FREE ZERO-KEY ENGINE • PREBUILD & GRADLE",
               style = MaterialTheme.typography.labelSmall,
               color = NeonCyan,
               modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -239,14 +255,149 @@ fun DashboardUploadScreen(
       }
       if (!health.isOnline) {
         Spacer(modifier = Modifier.height(10.dp))
-        OutlinedButton(
-          onClick = onOpenSettings,
-          modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        var inlineServerUrl by
+          remember(uiState.settings?.serverUrl) {
+            mutableStateOf(uiState.settings?.serverUrl ?: "http://10.0.2.2:4000")
+          }
+        OutlinedTextField(
+          value = inlineServerUrl,
+          onValueChange = { inlineServerUrl = it },
+          label = { Text("رابط الخادم المجاني / المؤقت (Render / Cloudflared / Ngrok)") },
+          leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("inline_server_url_input"),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(8.dp))
-          Text("إعداد عنوان الخادم ومفاتيح EAS")
+          Button(
+            onClick = { onSaveServerUrl(inlineServerUrl) },
+            colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue),
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+          ) {
+            Text("اتصال بالخادم")
+          }
+          OutlinedButton(
+            onClick = onOpenSettings,
+            modifier = Modifier.weight(0.6f).heightIn(min = 48.dp),
+          ) {
+            Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("الإعدادات")
+          }
         }
+      }
+    }
+
+    // Quick Expo Token & Auto-Build/Install Card
+    GlassCard {
+      var tokenDraft by remember { mutableStateOf("") }
+      var showToken by remember { mutableStateOf(false) }
+      val tokenSaved = uiState.settings?.hasSavedExpoToken == true
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(Icons.Filled.Key, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(20.dp))
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = "Expo Access Token (للبناء التلقائي)",
+            style = MaterialTheme.typography.titleMedium,
+            color = TextPrimary,
+          )
+        }
+        if (tokenSaved) {
+          Surface(
+            color = EmeraldSuccess.copy(alpha = 0.16f),
+            shape = RoundedCornerShape(999.dp),
+          ) {
+            Text(
+              text = "محفوظ ✓",
+              style = MaterialTheme.typography.labelSmall,
+              color = EmeraldSuccess,
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+          }
+        }
+      }
+
+      Spacer(modifier = Modifier.height(8.dp))
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        OutlinedTextField(
+          value = tokenDraft,
+          onValueChange = { tokenDraft = it },
+          label = {
+            Text(
+              if (tokenSaved) "تم حفظ Expo Token (أدخل جديداً للتحديث)"
+              else "الصق Expo Token هنا (اختياري لـ EAS)"
+            )
+          },
+          visualTransformation =
+            if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+          trailingIcon = {
+            IconButton(onClick = { showToken = !showToken }) {
+              Icon(
+                imageVector =
+                  if (showToken) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                contentDescription = "إظهار التوكن",
+              )
+            }
+          },
+          singleLine = true,
+          modifier = Modifier.weight(1f).testTag("inline_expo_token_input"),
+        )
+        Button(
+          onClick = {
+            onSaveExpoToken(tokenDraft)
+            tokenDraft = ""
+          },
+          enabled = tokenDraft.isNotBlank(),
+          colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue),
+          modifier = Modifier.heightIn(min = 48.dp).testTag("save_inline_expo_token_button"),
+        ) {
+          Text("حفظ")
+        }
+      }
+
+      Spacer(modifier = Modifier.height(10.dp))
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+          text = "بدء البناء تلقائياً فور رفع ملف ZIP",
+          style = MaterialTheme.typography.bodyMedium,
+          color = TextSecondary,
+        )
+        Switch(
+          checked = uiState.autoBuildOnZip,
+          onCheckedChange = onToggleAutoBuild,
+        )
+      }
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+          text = "تحميل وتثبيت APK تلقائياً عند نجاح البناء",
+          style = MaterialTheme.typography.bodyMedium,
+          color = TextSecondary,
+        )
+        Switch(
+          checked = uiState.autoInstallOnSuccess,
+          onCheckedChange = onToggleAutoInstall,
+        )
       }
     }
 
@@ -497,7 +648,7 @@ private fun ProjectInspectionCard(
       }
       Button(
         onClick = onStartBuild,
-        enabled = info.isReadyToBuild && serverOnline,
+        enabled = info.isReadyToBuild,
         colors =
           ButtonDefaults.buttonColors(
             containerColor = ElectricBlue,
@@ -509,9 +660,7 @@ private fun ProjectInspectionCard(
         Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-          text =
-            if (!serverOnline) "شغّل الخادم أولاً"
-            else stringResource(R.string.start_build_cta),
+          text = stringResource(R.string.start_build_cta),
           fontWeight = FontWeight.Bold,
         )
       }

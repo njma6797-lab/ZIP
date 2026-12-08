@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,6 +85,7 @@ fun SettingsScreen(
   val activeCfg = uiState.buildConfig
 
   var serverUrl by remember(settings?.serverUrl) { mutableStateOf(settings?.serverUrl ?: "http://10.0.2.2:4000") }
+  var showOptionalKeys by remember { mutableStateOf(false) }
   var expoToken by remember { mutableStateOf("") }
   var apiKey by remember { mutableStateOf("") }
   var appName by remember(activeCfg.customAppName) { mutableStateOf(activeCfg.customAppName) }
@@ -125,9 +127,15 @@ fun SettingsScreen(
       color = TextPrimary,
     )
 
-    // Backend Connection & Credentials
+    // Backend Connection & Zero-Key Info
     GlassCard(highlighted = true) {
-      Text("اتصال خادم NEGM Build Engine", style = MaterialTheme.typography.titleMedium, color = NeonCyan)
+      Text("اتصال محرك البناء المجاني (بدون API Key)", style = MaterialTheme.typography.titleMedium, color = NeonCyan)
+      Spacer(modifier = Modifier.height(6.dp))
+      Text(
+        text = "يعمل المحرك مباشرة عبر Expo Prebuild + Gradle بدون أي مفاتيح API. انشر backend المجاني عبر render.yaml أو شغّله بـ Docker.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = TextSecondary,
+      )
       Spacer(modifier = Modifier.height(10.dp))
 
       OutlinedTextField(
@@ -137,31 +145,53 @@ fun SettingsScreen(
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("server_url_input"),
       )
-      Spacer(modifier = Modifier.height(10.dp))
+      Spacer(modifier = Modifier.height(8.dp))
 
-      OutlinedTextField(
-        value = expoToken,
-        onValueChange = { expoToken = it },
-        label = {
-          Text(
-            if (settings?.hasSavedExpoToken == true) "Expo Access Token (محفوظ — اتركه فارغاً للإبقاء)"
-            else "Expo Access Token (لمشاريع EAS)"
-          )
-        },
-        visualTransformation = PasswordVisualTransformation(),
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-      )
-      Spacer(modifier = Modifier.height(10.dp))
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+          selected = serverUrl == "http://10.0.2.2:4000",
+          onClick = { serverUrl = "http://10.0.2.2:4000" },
+          label = { Text("محاكي: 10.0.2.2") },
+        )
+        FilterChip(
+          selected = serverUrl == "http://127.0.0.1:4000",
+          onClick = { serverUrl = "http://127.0.0.1:4000" },
+          label = { Text("هاتف USB: 127.0.0.1") },
+        )
+      }
 
-      OutlinedTextField(
-        value = apiKey,
-        onValueChange = { apiKey = it },
-        label = { Text("Builder API Key (اختياري)") },
-        visualTransformation = PasswordVisualTransformation(),
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-      )
+      TextButton(onClick = { showOptionalKeys = !showOptionalKeys }) {
+        Text(
+          if (showOptionalKeys) "إخفاء المفاتيح الاختيارية"
+          else "مفاتيح اختيارية (فقط إذا أردت EAS السحابي)"
+        )
+      }
+
+      if (showOptionalKeys) {
+        OutlinedTextField(
+          value = expoToken,
+          onValueChange = { expoToken = it },
+          label = {
+            Text(
+              if (settings?.hasSavedExpoToken == true) "Expo Access Token (محفوظ — اختياري)"
+              else "Expo Access Token (اختياري)"
+            )
+          },
+          visualTransformation = PasswordVisualTransformation(),
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+
+        OutlinedTextField(
+          value = apiKey,
+          onValueChange = { apiKey = it },
+          label = { Text("Builder API Key (اختياري)") },
+          visualTransformation = PasswordVisualTransformation(),
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
     }
 
     // Build Output & Profile Configuration

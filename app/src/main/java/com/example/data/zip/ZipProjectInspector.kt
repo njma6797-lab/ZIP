@@ -120,12 +120,17 @@ object ZipProjectInspector {
           it == "app/src/main/AndroidManifest.xml"
       }
 
+    val embeddedApkRaw =
+      allPaths.firstOrNull { it.lowercase().endsWith(".apk") }
+    val embeddedApkNorm = embeddedApkRaw?.removePrefix(rootPrefix)
+
     val projectType =
       when {
         packageJson != null && dependencies.contains("expo") -> ProjectType.EXPO
         packageJson != null && dependencies.contains("react-native") -> ProjectType.REACT_NATIVE
         hasGradleRoot || hasAndroidAppModule -> ProjectType.ANDROID_NATIVE
         expoObj != null && (expoObj.has("slug") || expoObj.has("android")) -> ProjectType.EXPO
+        embeddedApkNorm != null -> ProjectType.PREBUILT_APK_ZIP
         else -> ProjectType.UNKNOWN
       }
 
@@ -170,6 +175,11 @@ object ZipProjectInspector {
         versionName = extractVersionNameFromGradle(appBuildGradle) ?: versionName
         versionCode = extractVersionCodeFromGradle(appBuildGradle) ?: versionCode
         sdkVersion = extractCompileSdkFromGradle(appBuildGradle)
+      }
+
+      ProjectType.PREBUILT_APK_ZIP -> {
+        appName = embeddedApkNorm?.substringAfterLast('/')?.substringBeforeLast('.') ?: appName
+        packageId = sanitizePackageId(appName)
       }
 
       ProjectType.UNKNOWN -> Unit
@@ -264,6 +274,10 @@ object ZipProjectInspector {
         }
       }
 
+      ProjectType.PREBUILT_APK_ZIP -> {
+        embeddedApkNorm?.let { detectedFiles.add(it) }
+      }
+
       ProjectType.UNKNOWN -> {
         errors.add(
           "تعذّر التعرف على نوع المشروع: تأكد من وجود package.json (لـ Expo / React Native) أو build.gradle (لـ Android Native) داخل الأرشيف."
@@ -290,6 +304,7 @@ object ZipProjectInspector {
       preBuildErrors = errors,
       hasEasJson = easJsonText != null,
       hasTsConfig = tsConfigText != null,
+      embeddedApkEntry = embeddedApkRaw,
     )
   }
 

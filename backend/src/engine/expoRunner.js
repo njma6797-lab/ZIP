@@ -3,6 +3,7 @@ const path = require("path");
 const https = require("https");
 const http = require("http");
 const { runCommand, verifyRealApk } = require("./processUtils");
+const { runGradleBuild } = require("./gradleRunner");
 
 function downloadFile(url, destPath) {
   return new Promise((resolve, reject) => {
@@ -46,11 +47,51 @@ async function runExpoBuild(job, projectDir, artifactOutPath, timeoutMs, update)
   }
 
   const easJsonPath = path.join(projectDir, "eas.json");
+  const profileName = job.buildProfile || "preview";
+  const expoToken = (job.expoToken || process.env.EXPO_TOKEN || "").trim();
+
+  const env = {
+    ...process.env,
+    CI: "1",
+    ...(expoToken ? { EXPO_TOKEN: expoToken } : {}),
+  };
+
+  update("INSTALLING_DEPS", 42, "تثبيت مكتبات المشروع...");
+  const installArgs = fs.existsSync(path.join(projectDir, "package-lock.json"))
+    ? ["ci", "--ignore-scripts"]
+    : ["install", "--ignore-scripts"];
+  await runCommand("npm", installArgs, projectDir, env, timeoutMs, (l) => update(null, null, l));
+
+  if (fs.existsSync(path.join(projectDir, "tsconfig.json"))) {
+    update("INSPECTING", 50, "فحص TypeScript...");
+    await runCommand("npx", ["tsc", "--noEmit"], projectDir, env, timeoutMs, (l) =>
+      update(null, null, l)
+    );
+  }
+
+  // Free Zero-API-Key Path: Expo Prebuild + Local Gradle Build (no EXPO_TOKEN required!)
+  if (!expoToken) {
+    update(
+      "PREPARING_ANDROID",
+      58,
+      "توليد مشروع Android الأصلي محلياً (Expo Prebuild مجاني بدون API Key)..."
+    );
+    await runCommand(
+      "npx",
+      ["expo", "prebuild", "--platform", "android", "--no-install"],
+      projectDir,
+      env,
+      timeoutMs,
+      (line) => update("PREPARING_ANDROID", 64, line)
+    );
+    return await runGradleBuild(job, projectDir, artifactOutPath, timeoutMs, update);
+  }
+
+  // Optional EAS Cloud Build Path when user provides EXPO_TOKEN
   let easJson = fs.existsSync(easJsonPath)
     ? JSON.parse(fs.readFileSync(easJsonPath, "utf8"))
     : { cli: { version: ">= 12.0.0" }, build: {} };
   easJson.build = easJson.build || {};
-  const profileName = job.buildProfile || "preview";
   easJson.build[profileName] = {
     ...(easJson.build[profileName] || {}),
     android: {
@@ -60,32 +101,29 @@ async function runExpoBuild(job, projectDir, artifactOutPath, timeoutMs, update)
   };
   fs.writeFileSync(easJsonPath, JSON.stringify(easJson, null, 2));
 
-  const env = {
-    ...process.env,
-    CI: "1",
-    EXPO_TOKEN: job.expoToken || process.env.EXPO_TOKEN || "",
-  };
-  if (!env.EXPO_TOKEN) {
-    const err = new Error("EXPO_TOKEN غير مضبوط لتشغيل EAS Build الحقيقي.");
-    err.failedStage = "PREPARING_ANDROID";
-    err.failedFile = "eas.json";
-    throw err;
+  update("PREPARING_ANDROID", 64, `إطلاق EAS Build (${profileName})...`)
+  const hasEasProjectId =
+    fs.existsSync(appJsonPath) &&
+    (() => {
+      try {
+        const parsedApp = JSON.parse(fs.readFileSync(appJsonPath, "utf8"));
+        const r = parsedApp.expo || parsedApp;
+        return Boolean(r?.extra?.eas?.projectId);
+      } catch {
+        return false;
+      }
+    })();
+
+  if (!hasEasProjectId) {
+    try {
+      await runCommand("npx", ["eas-cli", "init", "--non-interactive", "--force"], projectDir, env, timeoutMs, (line) =>
+        update("PREPARING_ANDROID", 66, line)
+      );
+    } catch (initErr) {
+      update("PREPARING_ANDROID", 66, `تنبيه EAS init: ${initErr.message}`);
+    }
   }
 
-  update("INSTALLING_DEPS", 45, "تثبيت مكتبات المشروع...");
-  const installArgs = fs.existsSync(path.join(projectDir, "package-lock.json"))
-    ? ["ci", "--ignore-scripts"]
-    : ["install", "--ignore-scripts"];
-  await runCommand("npm", installArgs, projectDir, env, timeoutMs, (l) => update(null, null, l));
-
-  if (fs.existsSync(path.join(projectDir, "tsconfig.json"))) {
-    update("INSPECTING", 54, "فحص TypeScript...");
-    await runCommand("npx", ["tsc", "--noEmit"], projectDir, env, timeoutMs, (l) =>
-      update(null, null, l)
-    );
-  }
-
-  update("PREPARING_ANDROID", 64, `إطلاق EAS Build (${profileName})...`);
   const easLines = [];
   await runCommand(
     "npx",

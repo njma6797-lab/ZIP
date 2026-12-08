@@ -188,8 +188,9 @@ app.get("/api/health", (req, res) => {
     ok: true,
     service: "NEGM APK BUILDER ENGINE",
     version: "1.0.0",
+    engineMode: process.env.EXPO_TOKEN ? "EAS_AND_LOCAL_GRADLE" : "FREE_ZERO_KEY_PREBUILD_AND_GRADLE",
     easAvailable: checkToolAvailable("npx"),
-    gradleAvailable: checkToolAvailable("gradle"),
+    gradleAvailable: checkToolAvailable("gradle") || fs.existsSync("/opt/gradle/bin/gradle"),
     activeJobs: activeCount,
     queuedJobs: buildQueue.length,
   });
